@@ -440,7 +440,7 @@ const RSS_FEEDS = [
 
 // Multiple free RSS-to-JSON proxies (fallback chain)
 const RSS_PROXIES = [
-  url => `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(url)}`,
+  url => `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(url)}&count=20`,
   url => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
 ];
 
@@ -530,7 +530,11 @@ async function fetchAllFeeds() {
   const fetches = RSS_FEEDS.map(async feed => {
     // Try rss2json first
     try {
-      const res = await fetch(RSS_PROXIES[0](feed.url));
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 10000);
+      const res = await fetch(RSS_PROXIES[0](feed.url), { signal: controller.signal });
+      clearTimeout(timeout);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       if (data.status === 'ok' && data.items && data.items.length > 0) {
         data.items.forEach(item => {
@@ -552,7 +556,11 @@ async function fetchAllFeeds() {
 
     // Fallback: allorigins proxy + manual XML parse
     try {
-      const res = await fetch(RSS_PROXIES[1](feed.url));
+      const controller2 = new AbortController();
+      const timeout2 = setTimeout(() => controller2.abort(), 10000);
+      const res = await fetch(RSS_PROXIES[1](feed.url), { signal: controller2.signal });
+      clearTimeout(timeout2);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const text = await res.text();
       const parsed = parseRssXml(text, feed);
       allArticles.push(...parsed);
